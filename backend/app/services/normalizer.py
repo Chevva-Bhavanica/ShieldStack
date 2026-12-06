@@ -26,6 +26,30 @@ class NormalizedFinding:
     fingerprint: str
 
 
+def redact_sensitive_evidence(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: "[REDACTED]" if key.lower() in {"secret", "match", "line", "raw"} and item
+            else redact_sensitive_evidence(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_sensitive_evidence(item) for item in value]
+    return value
+
+
+def _sanitize_semgrep_evidence(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: "[SOURCE REDACTED]" if key.lower() in {"lines", "metavars", "metavariable"}
+            else _sanitize_semgrep_evidence(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_sanitize_semgrep_evidence(item) for item in value]
+    return value
+
+
 def _clean_container_path(path: str | None) -> str | None:
     """Strip container mount prefix ``/src/`` so paths remain repository-relative."""
     if not path:
@@ -46,7 +70,7 @@ def _map_semgrep_severity(raw_severity: str | None) -> str:
         "HIGH": "HIGH",
         "WARNING": "MEDIUM",
         "MEDIUM": "MEDIUM",
-        "INFO": "LOW",
+        "INFO": "INFO",
         "LOW": "LOW",
     }
     return mapping.get(val, "MEDIUM")
@@ -57,7 +81,7 @@ def _map_generic_severity(raw_severity: str | None, default: str = "MEDIUM") -> 
     if val in VALID_SEVERITIES:
         return val
     if val in {"UNKNOWN", ""}:
-        return default
+        return "INFO" if default == "MEDIUM" else default
     if val in {"WARN", "WARNING"}:
         return "MEDIUM"
     if val in {"ERROR"}:
@@ -104,7 +128,7 @@ def normalize_semgrep_findings(raw_results: list[dict[str, Any]]) -> list[Normal
                 cve_id=None,
                 remediation=remediation,
                 status="OPEN",
-                raw_evidence=item,
+                raw_evidence=_sanitize_semgrep_evidence(item),
                 fingerprint=fingerprint,
             )
         )
@@ -206,12 +230,7 @@ def normalize_gitleaks_findings(raw_results: list[dict[str, Any]]) -> list[Norma
         line_number = leak.get("StartLine") if isinstance(leak.get("StartLine"), int) else None
         description = leak.get("Description") or f"Potential exposed secret matched rule {rule_id}."
 
-        sanitized_evidence = dict(leak)
-        if "Secret" in sanitized_evidence and sanitized_evidence["Secret"]:
-            secret_val = str(sanitized_evidence["Secret"])
-            sanitized_evidence["Secret"] = (
-                f"{secret_val[:4]}***{secret_val[-2:]}" if len(secret_val) > 8 else "***"
-            )
+        sanitized_evidence = redact_sensitive_evidence(leak)
 
         fingerprint = _build_fingerprint(
             "Gitleaks",

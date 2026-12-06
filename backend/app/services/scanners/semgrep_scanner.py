@@ -63,7 +63,7 @@ class SemgrepScanner(BaseScanner):
                 scanner=self.name,
                 status="FAILED",
                 duration_seconds=duration,
-                error=(stderr or stdout or f"Semgrep exited with code {rc}.").strip(),
+                error=f"Semgrep exited with code {rc}.",
             )
 
         try:
@@ -82,4 +82,5 @@ class SemgrepScanner(BaseScanner):
             status="COMPLETED",
             raw_findings=results if isinstance(results, list) else [],
             duration_seconds=duration,
+            raw_output=parsed,
         )

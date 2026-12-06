@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ScanResponse(BaseModel):
@@ -17,8 +17,9 @@ class ScanResponse(BaseModel):
     progress: int
     started_at: datetime | None = None
     completed_at: datetime | None = None
+    duration_seconds: float | None = None
     created_at: datetime
-    scanner_summary: dict[str, Any] = {}
+    scanner_summary: dict[str, Any] = Field(default_factory=dict)
     error_message: str | None = None
     findings_count: int = 0
 

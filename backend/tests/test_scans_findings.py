@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.api import scans as scans_api
 from app.models.finding import Finding
 from app.models.project import Project
 from app.models.scan import Scan
@@ -26,9 +27,22 @@ def _register_and_create_project(client: TestClient) -> tuple[dict[str, str], di
     return headers, proj
 
 
-def test_dashboard_empty_state_and_scan_trigger(client: TestClient) -> None:
-    """Dashboard returns zeroed metrics initially and scan trigger records explicit status."""
+def test_dashboard_empty_state_and_scan_trigger(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    """Scan trigger returns promptly and schedules the scan worker."""
     headers, project = _register_and_create_project(client)
+
+    def finish_scan(scan_id) -> None:
+        scan = db_session.get(Scan, scan_id)
+        assert scan is not None
+        scan.status = "COMPLETED"
+        scan.progress = 100
+        db_session.commit()
+
+    monkeypatch.setattr(scans_api, "run_scan", finish_scan)
 
     summary = client.get("/api/dashboard/summary", headers=headers)
     assert summary.status_code == 200
@@ -41,12 +55,13 @@ def test_dashboard_empty_state_and_scan_trigger(client: TestClient) -> None:
     scan_res = client.post(f"/api/projects/{project['id']}/scan", headers=headers)
     assert scan_res.status_code == 202
     scan = scan_res.json()
-    assert scan["status"] == "FAILED"
-    assert scan["error_message"]
+    assert scan["status"] == "PENDING"
+    assert set(scan["scanner_summary"]) == {"Semgrep", "Trivy", "Gitleaks", "Checkov"}
 
     scans_list = client.get("/api/scans", headers=headers)
     assert scans_list.status_code == 200
     assert len(scans_list.json()) == 1
+    assert scans_list.json()[0]["status"] == "COMPLETED"
 
 
 def test_findings_filtering_and_detail_endpoint(client: TestClient, db_session: Session) -> None:

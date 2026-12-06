@@ -49,6 +49,11 @@ export default function ScanDetailPage() {
   const scannerResults = scan?.scanner_summary || {};
   const scannerEntries = Object.entries(scannerResults);
   const progress = typeof scan?.progress === 'number' ? scan.progress : null;
+  const severityCounts = findings.reduce((counts, finding) => {
+    const severity = (finding.severity || 'INFO').toUpperCase();
+    counts[severity] = (counts[severity] || 0) + 1;
+    return counts;
+  }, {});
 
   return (
     <div className="space-y-6">
@@ -102,7 +107,7 @@ export default function ScanDetailPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-800 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2 border-t border-slate-800 text-sm">
               <div>
                 <p className="text-xs text-slate-400">Started At</p>
                 <p className="text-slate-200 mt-0.5">{formatDateTime(scan.started_at || scan.created_at)}</p>
@@ -115,7 +120,29 @@ export default function ScanDetailPage() {
                 <p className="text-xs text-slate-400">Total Findings</p>
                 <p className="text-slate-200 mt-0.5 font-semibold tabular-nums">{findings.length}</p>
               </div>
+              <div>
+                <p className="text-xs text-slate-400">Duration</p>
+                <p className="text-slate-200 mt-0.5">
+                  {scan.duration_seconds !== null && scan.duration_seconds !== undefined
+                    ? `${Number(scan.duration_seconds).toFixed(1)}s`
+                    : '—'}
+                </p>
+              </div>
             </div>
+
+            {findings.length > 0 && (
+              <div className="flex flex-wrap gap-2" aria-label="Severity distribution">
+                {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'].map((severity) => (
+                  <div
+                    key={severity}
+                    className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs text-slate-300"
+                  >
+                    {severity}:{' '}
+                    <span className="font-semibold text-white">{severityCounts[severity] || 0}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {scan.error_message && (
               <AlertBanner
@@ -196,7 +223,19 @@ export default function ScanDetailPage() {
                   <tbody className="divide-y divide-slate-800">
                     {findings.map((finding) => (
                       <tr key={finding.id} className="hover:bg-slate-800/40">
-                        <td className="px-5 py-3 font-medium text-white">{finding.title}</td>
+                        <td className="px-5 py-3 font-medium text-white">
+                          {finding.title}
+                          {finding.cve_id && (
+                            <span className="ml-2 font-mono text-xs text-indigo-300">
+                              {finding.cve_id}
+                            </span>
+                          )}
+                          {finding.description && (
+                            <p className="mt-1 max-w-xl text-xs font-normal text-slate-400 line-clamp-2">
+                              {finding.description}
+                            </p>
+                          )}
+                        </td>
                         <td className="px-5 py-3">
                           <SeverityBadge severity={finding.severity} />
                         </td>

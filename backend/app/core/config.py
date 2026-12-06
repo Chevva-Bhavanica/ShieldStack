@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     SCANNER_TIMEOUT_SECONDS: int = 300
     SCANNER_DOCKER_MEMORY: str = "1g"
     SCANNER_DOCKER_CPUS: str = "1.0"
+    GIT_CLONE_TIMEOUT_SECONDS: int = 120
+    MAX_REPOSITORY_SIZE_MB: int = 500
+    TRIVY_OFFLINE_SCAN: bool = False
     ENABLE_CHECKOV: bool = False
 
     model_config = SettingsConfigDict(

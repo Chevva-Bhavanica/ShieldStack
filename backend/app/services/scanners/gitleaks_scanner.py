@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 
+from app.services.normalizer import redact_sensitive_evidence
 from app.services.scanners.base import BaseScanner, ScannerResult
 
 
@@ -24,7 +25,7 @@ class GitleaksScanner(BaseScanner):
             "json",
             "--report-path",
             "-",
-            "--redact=80",
+            "--redact=100",
             "--exit-code",
             "0",
             "--no-banner",
@@ -51,7 +52,7 @@ class GitleaksScanner(BaseScanner):
                 scanner=self.name,
                 status="FAILED",
                 duration_seconds=duration,
-                error=(stderr or stdout or f"Gitleaks exited with code {rc}.").strip(),
+                error=f"Gitleaks exited with code {rc}.",
             )
 
         raw_text = stdout.strip()
@@ -61,6 +62,7 @@ class GitleaksScanner(BaseScanner):
                 status="COMPLETED",
                 raw_findings=[],
                 duration_seconds=duration,
+                raw_output=[],
             )
 
         try:
@@ -75,10 +77,12 @@ class GitleaksScanner(BaseScanner):
 
         if not isinstance(parsed, list):
             parsed = []
+        parsed = redact_sensitive_evidence(parsed)
 
         return ScannerResult(
             scanner=self.name,
             status="COMPLETED",
             raw_findings=parsed,
             duration_seconds=duration,
+            raw_output=parsed,
         )

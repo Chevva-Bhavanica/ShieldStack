@@ -19,6 +19,7 @@ class ScannerResult:
     raw_findings: list[dict[str, Any]] = field(default_factory=list)
     duration_seconds: float = 0.0
     error: str | None = None
+    raw_output: Any = None
 
 
 class BaseScanner(ABC):
@@ -48,8 +49,14 @@ class BaseScanner(ABC):
             "--rm",
             f"--network={network}",
             f"--memory={settings.SCANNER_DOCKER_MEMORY}",
+            f"--memory-swap={settings.SCANNER_DOCKER_MEMORY}",
             f"--cpus={settings.SCANNER_DOCKER_CPUS}",
+            "--pids-limit=128",
+            "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=64m",
             "-v",
             f"{resolved_repo}:/src:ro",
         ]

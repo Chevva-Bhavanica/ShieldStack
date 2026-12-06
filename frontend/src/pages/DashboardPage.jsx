@@ -70,6 +70,7 @@ export default function DashboardPage() {
     { name: 'HIGH', count: severityCounts.HIGH ?? 0 },
     { name: 'MEDIUM', count: severityCounts.MEDIUM ?? 0 },
     { name: 'LOW', count: severityCounts.LOW ?? 0 },
+    { name: 'INFO', count: severityCounts.INFO ?? 0 },
   ];
 
   return (

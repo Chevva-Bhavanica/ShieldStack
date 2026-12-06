@@ -92,6 +92,7 @@ export default function ScansPage() {
                 <th className="px-5 py-3 font-medium">Status</th>
                 <th className="px-5 py-3 font-medium">Progress</th>
                 <th className="px-5 py-3 font-medium">Findings</th>
+                <th className="px-5 py-3 font-medium">Duration</th>
                 <th className="px-5 py-3 font-medium">Started</th>
                 <th className="px-5 py-3 font-medium text-right">Details</th>
               </tr>
@@ -127,6 +128,11 @@ export default function ScansPage() {
                     </td>
                     <td className="px-5 py-3.5 tabular-nums text-slate-300">
                       {scan.findings_count ?? 0}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-400">
+                      {scan.duration_seconds !== null && scan.duration_seconds !== undefined
+                        ? `${Number(scan.duration_seconds).toFixed(1)}s`
+                        : '—'}
                     </td>
                     <td className="px-5 py-3.5 text-xs text-slate-400">
                       {formatDateTime(scan.started_at || scan.created_at)}

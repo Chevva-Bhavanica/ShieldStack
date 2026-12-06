@@ -7,8 +7,13 @@ import subprocess
 from app.core.config import get_settings
 from app.services.scanners.base import BaseScanner, ScannerResult
 
-IAC_EXTENSIONS = {".tf", ".tfvars", ".bicep"}
-IAC_FILENAMES = {"Dockerfile", "docker-compose.yml", "docker-compose.yaml"}
+IAC_EXTENSIONS = {".tf", ".tfvars", ".bicep", ".yaml", ".yml", ".json"}
+IAC_FILENAMES = {
+    "Dockerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "Chart.yaml",
+}
 
 
 def has_iac_files(repo_path: Path) -> bool:
@@ -74,7 +79,7 @@ class CheckovScanner(BaseScanner):
                 scanner=self.name,
                 status="FAILED",
                 duration_seconds=duration,
-                error=(stderr or stdout or f"Checkov exited with code {rc}.").strip(),
+                error=f"Checkov exited with code {rc}.",
             )
 
         try:
@@ -102,4 +107,5 @@ class CheckovScanner(BaseScanner):
             status="COMPLETED",
             raw_findings=failed_checks,
             duration_seconds=duration,
+            raw_output=parsed,
         )

@@ -5,6 +5,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 from uuid import UUID
@@ -55,38 +56,21 @@ def validate_github_repo_url(raw_url: str) -> str:
     return f"https://github.com/{owner}/{repo}"
 
 
-def build_authenticated_clone_url(repo_url: str, scoped_token: str | None = None) -> str:
-    """Extension hook for future scoped GitHub App / OAuth private repo cloning.
-
-    In the first 25% milestone only public repositories are cloned without tokens.
-    """
-    canonical = validate_github_repo_url(repo_url)
-    if scoped_token:
-        return canonical.replace("https://", f"https://x-access-token:{scoped_token}@", 1)
-    return canonical
-
-
 def create_scan_workspace(scan_id: UUID) -> Path:
-    """Create and return an isolated temporary directory for a single scan."""
+    """Create a private temporary directory for a single scan."""
     settings = get_settings()
     base_dir = Path(settings.TEMP_WORKSPACE_DIR).resolve()
     base_dir.mkdir(parents=True, exist_ok=True)
-    workspace = base_dir / str(scan_id)
-    if workspace.exists():
-        cleanup_workspace(workspace)
-    workspace.mkdir(parents=True, exist_ok=True)
-    return workspace
+    return Path(tempfile.mkdtemp(prefix=f"{scan_id}-", dir=base_dir))
 
 
 def clone_repository(
     repo_url: str,
     workspace_dir: Path,
     timeout_seconds: int = 120,
-    scoped_token: str | None = None,
 ) -> Path:
     """Shallow-clone a GitHub repository into ``workspace_dir/repo`` safely."""
     canonical_url = validate_github_repo_url(repo_url)
-    clone_url = build_authenticated_clone_url(canonical_url, scoped_token)
     repo_dir = workspace_dir / "repo"
 
     null_device = "NUL" if os.name == "nt" else "/dev/null"
@@ -100,7 +84,7 @@ def clone_repository(
         "core.symlinks=false",
         "-c",
         f"core.hooksPath={null_device}",
-        clone_url,
+        canonical_url,
         str(repo_dir),
     ]
 
@@ -126,9 +110,23 @@ def clone_repository(
 
     if result.returncode != 0:
         err_msg = (result.stderr or result.stdout or "Unknown git clone error.").strip()
-        if scoped_token:
-            err_msg = err_msg.replace(scoped_token, "***")
         raise RepositoryCloneError(f"Failed to clone repository ({canonical_url}): {err_msg}")
+
+    max_bytes = get_settings().MAX_REPOSITORY_SIZE_MB * 1024 * 1024
+    total_bytes = 0
+    for root, _, filenames in os.walk(repo_dir, followlinks=False):
+        for filename in filenames:
+            file_path = Path(root) / filename
+            try:
+                if not file_path.is_symlink():
+                    total_bytes += file_path.stat().st_size
+            except OSError as exc:
+                raise RepositoryCloneError("Unable to inspect cloned repository size.") from exc
+            if total_bytes > max_bytes:
+                shutil.rmtree(repo_dir, ignore_errors=True)
+                raise RepositoryCloneError(
+                    f"Repository exceeds the configured {get_settings().MAX_REPOSITORY_SIZE_MB} MB limit."
+                )
 
     return repo_dir
 

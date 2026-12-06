@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from app.models.scan import Scan
 from app.models.user import User
 from app.schemas.finding import FindingResponse
 from app.schemas.scan import ScanResponse
+from app.services.scan_orchestrator import SCANNERS, run_scan
 
 router = APIRouter(tags=["Security Scans"])
 
@@ -25,6 +26,21 @@ def serialize_scan(scan: Scan, db: Session, project_name: str | None = None) -> 
         db.query(func.count(Finding.id)).filter(Finding.scan_id == scan.id).scalar() or 0
     )
     resolved_project_name = project_name or (scan.project.name if scan.project else None)
+    duration_end = scan.completed_at or datetime.now(timezone.utc)
+    duration_start = scan.started_at
+    duration_seconds = None
+    if duration_start is not None:
+        if duration_start.tzinfo is None:
+            duration_start = duration_start.replace(tzinfo=timezone.utc)
+        if duration_end.tzinfo is None:
+            duration_end = duration_end.replace(tzinfo=timezone.utc)
+        duration_seconds = max(0.0, round((duration_end - duration_start).total_seconds(), 2))
+    scanner_summary = {
+        name: {key: value for key, value in details.items() if key != "raw_output"}
+        if isinstance(details, dict)
+        else details
+        for name, details in (scan.scanner_summary or {}).items()
+    }
     return ScanResponse(
         id=scan.id,
         project_id=scan.project_id,
@@ -33,8 +49,9 @@ def serialize_scan(scan: Scan, db: Session, project_name: str | None = None) -> 
         progress=scan.progress,
         started_at=scan.started_at,
         completed_at=scan.completed_at,
+        duration_seconds=duration_seconds,
         created_at=scan.created_at,
-        scanner_summary=scan.scanner_summary or {},
+        scanner_summary=scanner_summary,
         error_message=scan.error_message,
         findings_count=findings_count,
     )
@@ -59,30 +76,25 @@ def _get_owned_scan_or_404(scan_id: UUID, db: Session, current_user: User) -> Sc
 )
 def trigger_project_scan(
     project_id: UUID,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ScanResponse:
-    """Create a scan record for an owned project.
-
-    Note: Phase 4 wires the isolated Docker scanner orchestrator here. Until then,
-    scans record an explicit FAILED state rather than simulating fake results.
-    """
+    """Queue an isolated Docker scan for an owned project."""
     project = get_owned_project_or_404(project_id, db, current_user)
-    now = datetime.now(timezone.utc)
     scan = Scan(
         project_id=project.id,
-        status="FAILED",
+        status="PENDING",
         progress=0,
-        started_at=now,
-        completed_at=now,
-        scanner_summary={},
-        error_message=(
-            "Security scanner execution pipeline is not integrated yet (scheduled for Phase 4)."
-        ),
+        scanner_summary={
+            scanner.name: {"status": "PENDING", "findings_count": 0}
+            for scanner in SCANNERS
+        },
     )
     db.add(scan)
     db.commit()
     db.refresh(scan)
+    background_tasks.add_task(run_scan, scan.id)
     return serialize_scan(scan, db, project_name=project.name)
 
 
