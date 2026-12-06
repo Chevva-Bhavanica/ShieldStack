@@ -1,0 +1,121 @@
+rules:
+  - id: python.lang.security.audit.subprocess-shell-true
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+      - pattern: subprocess.check_call(..., shell=True, ...)
+    message: >-
+      Detected subprocess call with shell=True. Passing untrusted input to a shell
+      can lead to OS command injection.
+    metadata:
+      remediation: Pass arguments as a list with shell=False instead of a formatted shell string.
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+    languages: [python]
+    severity: ERROR
+
+  - id: python.lang.security.audit.eval-detected
+    pattern: eval(...)
+    message: >-
+      Use of eval() executes arbitrary Python code and poses a severe code injection risk
+      if any portion of the input is user-controlled.
+    metadata:
+      remediation: Replace eval() with ast.literal_eval() for literals or explicit parsing logic.
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+    languages: [python]
+    severity: ERROR
+
+  - id: python.lang.security.audit.exec-detected
+    pattern: exec(...)
+    message: Use of exec() allows arbitrary code execution and should be avoided.
+    metadata:
+      remediation: Refactor dynamic code execution into explicit, validated function dispatch.
+      cwe: "CWE-95"
+    languages: [python]
+    severity: ERROR
+
+  - id: python.lang.security.audit.formatted-sql-query
+    pattern-either:
+      - pattern: $CURSOR.execute(f"...", ...)
+      - pattern: $CURSOR.execute("..." % ..., ...)
+      - pattern: $CURSOR.execute("...".format(...), ...)
+      - pattern: |
+          $Q = f"..."
+          ...
+          $CURSOR.execute($Q, ...)
+    message: >-
+      Potential SQL injection from string interpolation or formatting in SQL execution.
+    metadata:
+      remediation: Use parameterized queries or ORM bind parameters instead of string formatting.
+      cwe: "CWE-89: SQL Injection"
+    languages: [python]
+    severity: ERROR
+
+  - id: python.lang.security.audit.insecure-yaml-load
+    pattern: yaml.load($DATA)
+    message: >-
+      yaml.load() without SafeLoader can execute arbitrary Python objects during deserialization.
+    metadata:
+      remediation: Use yaml.safe_load(...) or pass Loader=yaml.SafeLoader explicitly.
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+    languages: [python]
+    severity: ERROR
+
+  - id: python.lang.security.audit.pickle-loads
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+    message: Deserializing untrusted data with pickle can result in remote code execution.
+    metadata:
+      remediation: Use JSON or another safe serialization format for untrusted data.
+      cwe: "CWE-502"
+    languages: [python]
+    severity: ERROR
+
+  - id: python.lang.security.audit.requests-verify-false
+    pattern: requests.$METHOD(..., verify=False, ...)
+    message: TLS certificate verification is disabled (verify=False), enabling MITM attacks.
+    metadata:
+      remediation: Remove verify=False or provide a valid CA bundle path.
+      cwe: "CWE-295: Improper Certificate Validation"
+    languages: [python]
+    severity: WARNING
+
+  - id: python.lang.security.audit.weak-hash-md5-sha1
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+    message: Weak cryptographic hash algorithm (MD5/SHA-1) detected.
+    metadata:
+      remediation: Use SHA-256/SHA-3 for integrity or bcrypt/argon2 for password hashing.
+      cwe: "CWE-328: Use of Weak Hash"
+    languages: [python]
+    severity: WARNING
+
+  - id: javascript.lang.security.audit.eval-detected
+    pattern: eval(...)
+    message: Dynamic evaluation with eval() can introduce code injection / XSS vulnerabilities.
+    metadata:
+      remediation: Avoid eval() and use JSON.parse() or structured logic instead.
+      cwe: "CWE-95"
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: javascript.lang.security.audit.child-process-exec
+    pattern: child_process.exec(...)
+    message: child_process.exec() invokes a shell and may allow command injection.
+    metadata:
+      remediation: Use child_process.execFile() or spawn() with shell=false and an argument array.
+      cwe: "CWE-78"
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: javascript.react.security.dangerously-set-inner-html
+    pattern: dangerouslySetInnerHTML={{__html: ...}}
+    message: dangerouslySetInnerHTML can expose the application to Cross-Site Scripting (XSS).
+    metadata:
+      remediation: Render escaped JSX text or sanitize HTML with DOMPurify before rendering.
+      cwe: "CWE-79: Cross-site Scripting"
+    languages: [javascript, typescript]
+    severity: WARNING
